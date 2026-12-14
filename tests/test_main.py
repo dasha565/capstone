@@ -54,3 +54,32 @@ def test_invalid_message():
     response = client.post("/messages", json={"author": "Test"})
 
     assert response.status_code == 422
+
+def test_startup_adds_compatible_column(monkeypatch):
+    executed_queries = []
+
+    class FakeConnection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return False
+
+        def execute(self, query):
+            executed_queries.append(query)
+
+    monkeypatch.setattr(main, "connect", lambda: FakeConnection())
+
+
+    with TestClient(main.app) as client:
+        assert client.get("/health").status_code == 200
+
+    assert any(
+        "CREATE TABLE IF NOT EXISTS messages" in query
+        for query in executed_queries
+    )
+    assert any(
+        "ADD COLUMN IF NOT EXISTS created_at" in query
+        and "DEFAULT now()" in query
+        for query in executed_queries
+    )
